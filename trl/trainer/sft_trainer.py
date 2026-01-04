@@ -594,6 +594,7 @@ class SFTTrainer(BaseTrainer):
         preprocess_logits_for_metrics: Callable[[torch.Tensor, torch.Tensor], torch.Tensor] | None = None,
         peft_config: "PeftConfig | None" = None,
         formatting_func: Callable[[dict], str] | None = None,
+        map_fn_kwargs: dict[str, Any] | None = None,
     ):
         # Args
         if args is None:
@@ -837,18 +838,18 @@ class SFTTrainer(BaseTrainer):
                     "dataset, or disable `completion_only_loss` in `SFTConfig`."
                 )
             train_dataset = self._prepare_dataset(
-                train_dataset, processing_class, args, args.packing, formatting_func, "train"
+                train_dataset, processing_class, args, args.packing, formatting_func, "train", map_fn_kwargs
             )
             if eval_dataset is not None:
                 packing = args.packing if args.eval_packing is None else args.eval_packing
                 if isinstance(eval_dataset, dict):
                     eval_dataset = {
-                        key: self._prepare_dataset(dataset, processing_class, args, packing, formatting_func, key)
+                        key: self._prepare_dataset(dataset, processing_class, args, packing, formatting_func, key, map_fn_kwargs)
                         for key, dataset in eval_dataset.items()
                     }
                 else:
                     eval_dataset = self._prepare_dataset(
-                        eval_dataset, processing_class, args, packing, formatting_func, "eval"
+                        eval_dataset, processing_class, args, packing, formatting_func, "eval", map_fn_kwargs
                     )
 
         # Loss function
@@ -904,6 +905,7 @@ class SFTTrainer(BaseTrainer):
         packing: bool,
         formatting_func: Callable[[dict], str] | None,
         dataset_name: str,
+        map_fn_kwargs: dict[str, Any] | None
     ) -> Dataset | IterableDataset:
         # Tabular backends like Arrow/Parquet insert `None` for mismatched keys in nested structures. Clean them from
         # sampled data.
@@ -915,7 +917,7 @@ class SFTTrainer(BaseTrainer):
         is_processed = "input_ids" in column_names
 
         # Build the kwargs for the `map` function
-        map_kwargs = {}
+        map_kwargs = map_fn_kwargs if map_fn_kwargs else {}
         if isinstance(dataset, Dataset):  # IterableDataset does not support num_proc
             map_kwargs["num_proc"] = args.dataset_num_proc
 
